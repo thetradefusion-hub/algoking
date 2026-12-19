@@ -13,6 +13,7 @@ import {
   Users,
   UsersRound,
   WalletCards,
+  CircleDollarSign,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -20,7 +21,7 @@ import { useAuth } from '@/context/AuthContext'
 import { StatusBadge } from '@/components/ui/Badge'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { fetchProfile, fetchWallets } from '@/services/userService'
-import { formatINR } from '@/lib/format'
+import { formatINR, formatUSDT } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Wallet } from '@/types'
 
@@ -41,9 +42,9 @@ const menu = [
   },
   {
     to: '/profile/banks',
-    label: 'Bank Accounts',
+    label: 'Payout Accounts',
     icon: Building2,
-    hint: 'Payout accounts',
+    hint: 'Bank & UPI details',
     tone: 'bg-[#FFF4D6] text-[#B8860B]',
   },
   {
@@ -76,6 +77,7 @@ const walletMeta: Record<
   main: { label: 'Main', icon: WalletCards, chip: 'bg-[#E7F1FF] text-brand-primary' },
   income: { label: 'Income', icon: HandCoins, chip: 'bg-[#E6F7EF] text-brand-success' },
   referral: { label: 'Referral', icon: UsersRound, chip: 'bg-[#FFF4D6] text-[#B8860B]' },
+  usdt: { label: 'USDT', icon: CircleDollarSign, chip: 'bg-[#CCFBF1] text-[#0F766E]' },
 }
 
 export function ProfilePage() {
@@ -85,7 +87,9 @@ export function ProfilePage() {
   const walletsQuery = useQuery({ queryKey: ['wallets'], queryFn: fetchWallets })
   const user = data?.user
   const wallets = walletsQuery.data?.wallets || []
-  const totalBalance = wallets.reduce((sum, w) => sum + (w.balance || 0), 0)
+  const totalBalance = wallets
+    .filter((w) => w.walletType !== 'usdt')
+    .reduce((sum, w) => sum + (w.balance || 0), 0)
 
   const copyId = async () => {
     if (!user?.referralCode) return
@@ -187,15 +191,15 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 p-3">
-            {(['main', 'income', 'referral'] as const).map((type) => {
+          <div className="grid grid-cols-2 gap-2 p-3">
+            {(['main', 'income', 'referral', 'usdt'] as const).map((type) => {
               const meta = walletMeta[type]
               const Icon = meta.icon
               const wallet = wallets.find((w) => w.walletType === type)
               return (
                 <Link
                   key={type}
-                  to={`/wallet/${type}`}
+                  to={type === 'usdt' ? '/p2p' : `/wallet/${type}`}
                   className="rounded-2xl bg-brand-bg p-2.5 text-center transition hover:-translate-y-0.5"
                 >
                   <span
@@ -208,7 +212,7 @@ export function ProfilePage() {
                   </span>
                   <p className="text-[10px] font-medium text-brand-muted">{meta.label}</p>
                   <p className="mt-0.5 text-[12px] font-bold leading-tight text-brand-text">
-                    {formatINR(wallet?.balance || 0)}
+                    {type === 'usdt' ? formatUSDT(wallet?.balance || 0) : formatINR(wallet?.balance || 0)}
                   </p>
                 </Link>
               )

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { LogIn, Mail, Phone, Shield, UserRound } from 'lucide-react'
+import { Check, Copy, LogIn, Mail, Phone, Shield, UserRound } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -38,7 +38,7 @@ import {
   updateCommissionSettings,
   updateUserStatus,
 } from '@/services/adminService'
-import { formatDate, formatINR } from '@/lib/format'
+import { formatDate, formatINR, formatUSDT } from '@/lib/format'
 import { getErrorMessage } from '@/services/api'
 
 function PageTitle({ title, subtitle }: { title: string; subtitle?: string }) {
@@ -360,9 +360,12 @@ export function AdminUserDetailPage() {
           }) => (
             <Card key={w._id}>
               <p className="capitalize text-brand-muted">{w.walletType} wallet</p>
-              <p className="mt-1 text-2xl font-bold">{formatINR(w.balance)}</p>
+              <p className="mt-1 text-2xl font-bold">
+                {w.walletType === 'usdt' ? formatUSDT(w.balance) : formatINR(w.balance)}
+              </p>
               <p className="mt-2 text-xs text-brand-muted">
-                In {formatINR(w.totalCredited)} · Out {formatINR(w.totalDebited)}
+                In {w.walletType === 'usdt' ? formatUSDT(w.totalCredited) : formatINR(w.totalCredited)} · Out{' '}
+                {w.walletType === 'usdt' ? formatUSDT(w.totalDebited) : formatINR(w.totalDebited)}
               </p>
             </Card>
           )
@@ -614,11 +617,11 @@ export function AdminWalletsPage() {
       {result?.user ? (
         <Card className="space-y-3">
           <p className="font-semibold">{result.user.fullName}</p>
-          <div className="grid gap-2 md:grid-cols-3">
+          <div className="grid gap-2 md:grid-cols-4">
             {(result.wallets || []).map((w) => (
               <div key={w.walletType} className="rounded-xl bg-brand-bg p-3">
                 <p className="capitalize text-brand-muted">{w.walletType}</p>
-                <p className="font-bold">{formatINR(w.balance)}</p>
+                <p className="font-bold">{w.walletType === 'usdt' ? formatUSDT(w.balance) : formatINR(w.balance)}</p>
               </div>
             ))}
           </div>
@@ -627,6 +630,7 @@ export function AdminWalletsPage() {
               <option value="main">Main</option>
               <option value="income">Income</option>
               <option value="referral">Referral</option>
+              <option value="usdt">USDT</option>
             </select>
             <select className="h-12 rounded-2xl border px-3" value={type} onChange={(e) => setType(e.target.value as 'credit' | 'debit')}>
               <option value="credit">Credit</option>
@@ -749,105 +753,261 @@ export function AdminRechargesPage() {
   )
 }
 
+type AdminWithdrawal = {
+  _id: string
+  amount: number
+  fee?: number
+  netAmount: number
+  status: string
+  walletType?: string
+  methodCode?: string
+  network?: string
+  currency?: string
+  destinationAddress?: string
+  destinationUpi?: string
+  createdAt?: string
+  payoutReference?: string
+  destinationBankSnapshot?: {
+    bankName?: string
+    accountHolderName?: string
+    accountNumber?: string
+    accountNumberLast4?: string
+    ifscCode?: string
+    payoutUsdt?: number
+    usdtInrRate?: number
+    amountInr?: number
+  }
+  payoutDetails?: {
+    methodCode?: string
+    methodName?: string
+    network?: string
+    currency?: string
+    walletType?: string
+    amount?: number
+    fee?: number
+    netAmount?: number
+    payoutUsdt?: number
+    usdtInrRate?: number
+    destinationAddress?: string
+    destinationUpi?: string
+    bankName?: string
+    accountHolderName?: string
+    accountNumber?: string
+    accountNumberLast4?: string
+    ifscCode?: string
+    userName?: string
+    userEmail?: string
+    userMobile?: string
+  }
+  userId?: { fullName?: string; email?: string; mobile?: string; username?: string }
+}
+
+async function copyText(value: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+      return
+    }
+  } catch {
+    // Clipboard API can fail without permission; use textarea fallback
+  }
+  const el = document.createElement('textarea')
+  el.value = value
+  el.setAttribute('readonly', '')
+  el.style.position = 'fixed'
+  el.style.left = '-9999px'
+  document.body.appendChild(el)
+  el.select()
+  const ok = document.execCommand('copy')
+  document.body.removeChild(el)
+  if (!ok) throw new Error('copy failed')
+}
+
+function CopyField({ label, value }: { label: string; value?: string | number | null }) {
+  const text = value == null ? '' : String(value).trim()
+  const [copied, setCopied] = useState(false)
+  if (!text) return null
+
+  const copy = async () => {
+    try {
+      await copyText(text)
+      setCopied(true)
+      toast.success(`${label} copied`)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      toast.error('Copy failed')
+    }
+  }
+
+  return (
+    <div className="flex items-start justify-between gap-2 rounded-xl bg-white px-3 py-2">
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-muted">{label}</p>
+        <p className="break-all text-sm font-semibold text-brand-text">{text}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        className="mt-0.5 shrink-0 rounded-lg border border-brand-primary/15 p-1.5 text-brand-primary hover:bg-brand-primary/5"
+        aria-label={`Copy ${label}`}
+      >
+        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
+    </div>
+  )
+}
+
+function payoutViewFields(w: AdminWithdrawal) {
+  const d = w.payoutDetails || {}
+  const snap = w.destinationBankSnapshot || {}
+  const method = String(d.methodCode || w.methodCode || '').toLowerCase()
+  const upi = d.destinationUpi || w.destinationUpi
+  const address = d.destinationAddress || w.destinationAddress
+
+  if (upi || method === 'inr_upi') {
+    return {
+      title: 'UPI details',
+      fields: [{ label: 'UPI ID', value: upi }],
+    }
+  }
+
+  if (address || method === 'bep20' || method === 'trc20') {
+    return {
+      title: 'Wallet details',
+      fields: [
+        { label: 'Network', value: d.network || w.network },
+        { label: 'Wallet address', value: address },
+      ],
+    }
+  }
+
+  const accountNumber =
+    d.accountNumber ||
+    snap.accountNumber ||
+    (d.accountNumberLast4 || snap.accountNumberLast4
+      ? `****${d.accountNumberLast4 || snap.accountNumberLast4}`
+      : '')
+
+  return {
+    title: 'Bank account details',
+    fields: [
+      { label: 'Bank name', value: d.bankName || snap.bankName },
+      { label: 'Account holder', value: d.accountHolderName || snap.accountHolderName },
+      { label: 'Account number', value: accountNumber },
+      { label: 'IFSC', value: d.ifscCode || snap.ifscCode },
+    ],
+  }
+}
+
 export function AdminWithdrawalsPage() {
   const qc = useQueryClient()
-  const { data } = useQuery({ queryKey: ['admin-withdrawals'], queryFn: () => fetchAdminWithdrawals() })
+  const [viewing, setViewing] = useState<AdminWithdrawal | null>(null)
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-withdrawals'],
+    queryFn: () => fetchAdminWithdrawals(),
+  })
+  const rows = (data?.data || []) as AdminWithdrawal[]
+  const view = viewing ? payoutViewFields(viewing) : null
+
   return (
     <div className="space-y-3">
-      <PageTitle title="Withdrawal Requests" subtitle="Approve then mark paid after payout" />
-      {(data?.data || []).map(
-        (w: {
-          _id: string
-          amount: number
-          netAmount: number
-          status: string
-          walletType?: string
-          methodCode?: string
-          currency?: string
-          destinationAddress?: string
-          destinationUpi?: string
-          destinationBankSnapshot?: {
-            bankName?: string
-            accountNumberLast4?: string
-            ifscCode?: string
-            payoutUsdt?: number
-            usdtInrRate?: number
-          }
-          userId?: { fullName?: string; email?: string }
-        }) => (
-          <Card key={w._id} className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold">{w.userId?.fullName || 'User'}</p>
-                <p className="text-xs text-brand-muted">{w.userId?.email}</p>
-                <p className="mt-1 text-sm">
-                  {formatINR(w.amount)} · net {formatINR(w.netAmount)}
-                  {w.destinationBankSnapshot?.payoutUsdt
-                    ? ` · ≈ ${w.destinationBankSnapshot.payoutUsdt} USDT`
-                    : ''}
-                </p>
-                <p className="text-xs text-brand-muted">
-                  From {(w.walletType || 'income').toUpperCase()} wallet · {(w.methodCode || 'bank').toUpperCase()}
-                  {w.destinationBankSnapshot?.usdtInrRate
-                    ? ` · Rate 1 USDT = Rs. ${w.destinationBankSnapshot.usdtInrRate}`
-                    : ''}
-                </p>
-                {w.destinationAddress ? (
-                  <p className="mt-1 break-all text-xs">To: {w.destinationAddress}</p>
-                ) : null}
-                {w.destinationUpi ? <p className="mt-1 text-xs">UPI: {w.destinationUpi}</p> : null}
-                {w.destinationBankSnapshot?.bankName ? (
-                  <p className="mt-1 text-xs">
-                    Bank: {w.destinationBankSnapshot.bankName} · ****
-                    {w.destinationBankSnapshot.accountNumberLast4} · {w.destinationBankSnapshot.ifscCode}
-                  </p>
-                ) : null}
-              </div>
-              <StatusBadge status={w.status} />
+      <PageTitle title="Withdrawal Requests" subtitle="View payout account, then approve or reject" />
+      {isLoading ? <Skeleton className="h-40 rounded-2xl" /> : null}
+      {!isLoading && !rows.length ? (
+        <EmptyState title="No withdrawals" description="User withdrawal requests will appear here" />
+      ) : null}
+      {rows.map((w) => (
+        <Card key={w._id} className="space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">{w.userId?.fullName || w.payoutDetails?.userName || 'User'}</p>
+              <p className="text-xs text-brand-muted">{w.userId?.email || w.payoutDetails?.userEmail}</p>
+              <p className="mt-1 text-sm">
+                {formatINR(w.amount)} · net {formatINR(w.netAmount)}
+              </p>
+              <p className="text-xs text-brand-muted">
+                From {(w.walletType || 'income').toUpperCase()} wallet ·{' '}
+                {(w.payoutDetails?.methodName || w.methodCode || 'bank').toString().toUpperCase()}
+                {w.createdAt ? ` · ${formatDate(w.createdAt)}` : ''}
+              </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {w.status === 'pending' ? (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      await approveWithdrawal(w._id)
-                      await qc.invalidateQueries({ queryKey: ['admin-withdrawals'] })
-                      toast.success('Approved')
-                    }}
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={async () => {
-                      await rejectWithdrawal(w._id, 'Rejected by admin')
-                      await qc.invalidateQueries({ queryKey: ['admin-withdrawals'] })
-                      toast.success('Rejected')
-                    }}
-                  >
-                    Reject
-                  </Button>
-                </>
-              ) : null}
-              {w.status === 'approved' || w.status === 'processing' ? (
+            <StatusBadge status={w.status} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setViewing(w)}>
+              View
+            </Button>
+            {w.status === 'pending' ? (
+              <>
                 <Button
                   size="sm"
-                  variant="outline"
                   onClick={async () => {
-                    await markWithdrawalPaid(w._id, `PAY-${Date.now()}`)
+                    await approveWithdrawal(w._id)
                     await qc.invalidateQueries({ queryKey: ['admin-withdrawals'] })
-                    toast.success('Marked paid')
+                    toast.success('Approved')
                   }}
                 >
-                  Mark Paid
+                  Approve
                 </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={async () => {
+                    await rejectWithdrawal(w._id, 'Rejected by admin')
+                    await qc.invalidateQueries({ queryKey: ['admin-withdrawals'] })
+                    toast.success('Rejected')
+                  }}
+                >
+                  Reject
+                </Button>
+              </>
+            ) : null}
+            {w.status === 'approved' || w.status === 'processing' ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  await markWithdrawalPaid(w._id, `PAY-${Date.now()}`)
+                  await qc.invalidateQueries({ queryKey: ['admin-withdrawals'] })
+                  toast.success('Marked paid')
+                }}
+              >
+                Mark Paid
+              </Button>
+            ) : null}
+          </div>
+        </Card>
+      ))}
+
+      {viewing && view ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
+          <div className="w-full max-w-md rounded-[24px] bg-white p-4 shadow-[0_20px_50px_rgba(0,27,61,0.22)]">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-base font-bold text-brand-text">{view.title}</p>
+                <p className="text-xs text-brand-muted">
+                  {viewing.userId?.fullName || 'User'} · {formatINR(viewing.netAmount)}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="rounded-xl px-2 py-1 text-sm font-semibold text-brand-muted hover:bg-brand-bg"
+                onClick={() => setViewing(null)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-1.5 rounded-2xl bg-brand-bg p-2.5">
+              {view.fields.map((field) => (
+                <CopyField key={field.label} label={field.label} value={field.value} />
+              ))}
+              {!view.fields.some((f) => f.value) ? (
+                <p className="px-2 py-3 text-sm text-brand-muted">No payout details found</p>
               ) : null}
             </div>
-          </Card>
-        )
-      )}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

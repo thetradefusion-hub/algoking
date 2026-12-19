@@ -9,12 +9,13 @@ import {
   HandCoins,
   UsersRound,
   WalletCards,
+  CircleDollarSign,
 } from 'lucide-react'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { StatusBadge } from '@/components/ui/Badge'
 import { fetchWalletTransactions, fetchWallets } from '@/services/userService'
-import { formatDate, formatINR } from '@/lib/format'
+import { formatDate, formatINR, formatUSDT } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Wallet } from '@/types'
 
@@ -45,9 +46,23 @@ const walletMeta: Record<
     icon: UsersRound,
     accent: 'from-[#E7A23B] to-[#C4691A]',
   },
+  usdt: {
+    label: 'USDT Wallet',
+    hint: 'P2P buy & sell balance',
+    icon: CircleDollarSign,
+    accent: 'from-[#0F766E] to-[#115E59]',
+  },
 }
 
-const walletOrder: Wallet['walletType'][] = ['main', 'income', 'referral']
+const walletOrder: Wallet['walletType'][] = ['main', 'income', 'referral', 'usdt']
+
+function formatWalletAmount(walletType: Wallet['walletType'] | undefined, amount?: number | null) {
+  return walletType === 'usdt' ? formatUSDT(amount) : formatINR(amount)
+}
+
+function inrWallets(wallets: Wallet[]) {
+  return wallets.filter((w) => w.walletType !== 'usdt')
+}
 
 export function WalletOverviewPage() {
   const { data, isLoading } = useQuery({
@@ -56,9 +71,10 @@ export function WalletOverviewPage() {
     refetchInterval: 30_000,
   })
   const wallets = data?.wallets || []
-  const totalBalance = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0)
-  const totalIn = wallets.reduce((sum, w) => sum + Number(w.totalCredited || 0), 0)
-  const totalOut = wallets.reduce((sum, w) => sum + Number(w.totalDebited || 0), 0)
+  const inrOnly = inrWallets(wallets)
+  const totalBalance = inrOnly.reduce((sum, w) => sum + Number(w.balance || 0), 0)
+  const totalIn = inrOnly.reduce((sum, w) => sum + Number(w.totalCredited || 0), 0)
+  const totalOut = inrOnly.reduce((sum, w) => sum + Number(w.totalDebited || 0), 0)
 
   const sorted = walletOrder
     .map((type) => wallets.find((w) => w.walletType === type))
@@ -173,7 +189,7 @@ export function WalletOverviewPage() {
                           <ChevronRight className="mt-1 h-4 w-4 text-brand-muted" />
                         </div>
                         <p className="mt-2 text-2xl font-extrabold tracking-tight text-brand-text">
-                          {formatINR(w.balance)}
+                          {formatWalletAmount(w.walletType, w.balance)}
                         </p>
                       </div>
                     </div>
@@ -182,13 +198,13 @@ export function WalletOverviewPage() {
                       <div className="rounded-2xl bg-[#E6F7EF] px-3 py-2.5">
                         <p className="text-[10px] text-brand-muted">Credited</p>
                         <p className="mt-0.5 text-sm font-bold text-brand-success">
-                          {formatINR(w.totalCredited)}
+                          {formatWalletAmount(w.walletType, w.totalCredited)}
                         </p>
                       </div>
                       <div className="rounded-2xl bg-[#FCEAEA] px-3 py-2.5">
                         <p className="text-[10px] text-brand-muted">Debited</p>
                         <p className="mt-0.5 text-sm font-bold text-brand-danger">
-                          {formatINR(w.totalDebited)}
+                          {formatWalletAmount(w.walletType, w.totalDebited)}
                         </p>
                       </div>
                     </div>
@@ -237,7 +253,9 @@ export function WalletDetailPage() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/70">
               {meta.label}
             </p>
-            <p className="mt-1 text-3xl font-extrabold tracking-tight">{formatINR(wallet?.balance)}</p>
+            <p className="mt-1 text-3xl font-extrabold tracking-tight">
+              {formatWalletAmount(walletType, wallet?.balance)}
+            </p>
             <p className="mt-1 text-xs text-white/70">{meta.hint}</p>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
@@ -252,39 +270,50 @@ export function WalletDetailPage() {
             <div className="rounded-2xl bg-[#E6F7EF] px-3 py-3">
               <p className="text-[10px] text-brand-muted">Credited</p>
               <p className="mt-0.5 text-sm font-bold text-brand-success">
-                {formatINR(wallet?.totalCredited)}
+                {formatWalletAmount(walletType, wallet?.totalCredited)}
               </p>
             </div>
             <div className="rounded-2xl bg-[#FCEAEA] px-3 py-3">
               <p className="text-[10px] text-brand-muted">Debited</p>
               <p className="mt-0.5 text-sm font-bold text-brand-danger">
-                {formatINR(wallet?.totalDebited)}
+                {formatWalletAmount(walletType, wallet?.totalDebited)}
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 border-t border-brand-bg px-3 pb-3 pt-1">
-            {walletType === 'main' ? (
+            {walletType === 'usdt' ? (
               <Link
-                to="/wallet/recharge"
-                className="brand-gradient flex h-11 items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold text-white"
+                to="/p2p"
+                className="brand-gradient col-span-2 flex h-11 items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold text-white"
               >
-                <ArrowDownToLine className="h-4 w-4" /> Deposit
+                Open P2P Buy / Sell
               </Link>
             ) : (
-              <div />
+              <>
+                {walletType === 'main' ? (
+                  <Link
+                    to="/wallet/recharge"
+                    className="brand-gradient flex h-11 items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold text-white"
+                  >
+                    <ArrowDownToLine className="h-4 w-4" /> Deposit
+                  </Link>
+                ) : (
+                  <div />
+                )}
+                <Link
+                  to={`/wallet/withdraw?wallet=${walletType}`}
+                  className={cn(
+                    'flex h-11 items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold',
+                    walletType === 'main'
+                      ? 'border-2 border-brand-primary/20 text-brand-primary'
+                      : 'brand-gradient col-span-2 text-white'
+                  )}
+                >
+                  <ArrowUpFromLine className="h-4 w-4" /> Withdraw
+                </Link>
+              </>
             )}
-            <Link
-              to={`/wallet/withdraw?wallet=${walletType}`}
-              className={cn(
-                'flex h-11 items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold',
-                walletType === 'main'
-                  ? 'border-2 border-brand-primary/20 text-brand-primary'
-                  : 'brand-gradient col-span-2 text-white'
-              )}
-            >
-              <ArrowUpFromLine className="h-4 w-4" /> Withdraw
-            </Link>
           </div>
         </div>
 
@@ -338,7 +367,7 @@ export function WalletDetailPage() {
                             )}
                           >
                             {isCredit ? '+' : '-'}
-                            {formatINR(tx.amount)}
+                            {formatWalletAmount(walletType, tx.amount)}
                           </p>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2">

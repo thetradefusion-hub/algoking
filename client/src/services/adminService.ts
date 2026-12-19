@@ -183,3 +183,45 @@ export async function fetchAdminReferrals(q: string) {
   const { data } = await api.get('/admin/referrals', { params: { q } })
   return data.data
 }
+
+export type P2pConfig = {
+  enabled: boolean
+  buyPrice: number
+  sellPrice: number
+  minUsdt: number
+  maxUsdt: number
+  feePercent: number
+  merchantName: string
+  upiId: string
+  bankName: string
+  accountHolder: string
+  accountNumber: string
+  ifsc: string
+  buyInstructions: string
+  sellInstructions: string
+}
+
+export async function fetchAdminP2pSettings() {
+  const { data } = await api.get('/admin/p2p/settings')
+  return data.data.config as P2pConfig
+}
+
+export async function updateAdminP2pSettings(payload: Partial<P2pConfig>) {
+  const { data } = await api.put('/admin/p2p/settings', payload)
+  return data.data.config as P2pConfig
+}
+
+export async function fetchAdminP2pOrders(params?: Record<string, unknown>) {
+  const { data } = await api.get('/admin/p2p/orders', { params })
+  return data
+}
+
+export async function approveAdminP2pOrder(id: string) {
+  const { data } = await api.post(`/admin/p2p/orders/${id}/approve`)
+  return data.data.order
+}
+
+export async function rejectAdminP2pOrder(id: string, reason: string) {
+  const { data } = await api.post(`/admin/p2p/orders/${id}/reject`, { reason })
+  return data.data.order
+}

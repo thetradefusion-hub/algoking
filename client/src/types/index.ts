@@ -23,7 +23,7 @@ export interface User {
 
 export interface Wallet {
   _id: string
-  walletType: 'main' | 'income' | 'referral'
+  walletType: 'main' | 'income' | 'referral' | 'usdt'
   balance: number
   totalCredited: number
   totalDebited: number

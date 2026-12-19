@@ -12,6 +12,7 @@ import { DashboardPage } from '@/pages/user/DashboardPage'
 import { PlansPage } from '@/pages/user/PlansPage'
 import { PlanDetailsPage } from '@/pages/user/PlanDetailsPage'
 import { MarketsPage } from '@/pages/user/MarketsPage'
+import { P2pPage } from '@/pages/user/P2pPage'
 import { CryptoDetailPage } from '@/pages/user/CryptoDetailPage'
 import { TeamPage } from '@/pages/user/TeamPage'
 import { ProfilePage } from '@/pages/user/ProfilePage'
@@ -47,6 +48,7 @@ import {
   AdminWalletsPage,
   AdminWithdrawalsPage,
 } from '@/pages/admin/AdminModules'
+import { AdminP2pPage } from '@/pages/admin/AdminP2pPage'
 
 export function AppRouter() {
   return (
@@ -67,6 +69,7 @@ export function AppRouter() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/markets" element={<MarketsPage />} />
           <Route path="/markets/:id" element={<CryptoDetailPage />} />
+          <Route path="/p2p" element={<P2pPage />} />
           <Route path="/plans" element={<PlansPage />} />
           <Route path="/plans/:id" element={<PlanDetailsPage />} />
           <Route path="/orders" element={<OrdersPage />} />
@@ -97,6 +100,7 @@ export function AppRouter() {
           <Route path="wallets" element={<AdminWalletsPage />} />
           <Route path="recharges" element={<AdminRechargesPage />} />
           <Route path="withdrawals" element={<AdminWithdrawalsPage />} />
+          <Route path="p2p" element={<AdminP2pPage />} />
           <Route path="payment-methods" element={<AdminPaymentMethodsPage />} />
           <Route path="referrals" element={<AdminReferralsPage />} />
           <Route path="commission-settings" element={<AdminCommissionPage />} />

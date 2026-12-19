@@ -17,6 +17,7 @@ import {
   Plus,
   Send,
   ShieldCheck,
+  Smartphone,
   Star,
   Ticket,
   Trash2,
@@ -32,9 +33,12 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { Skeleton } from '@/components/ui/Skeleton'
 import {
   addBank,
+  addUpi,
   createTicket,
   deleteBank,
+  deleteUpi,
   fetchBanks,
+  fetchUpis,
   fetchKyc,
   fetchNotifications,
   fetchTicket,
@@ -301,14 +305,24 @@ type BankItem = {
 export function BanksPage() {
   const qc = useQueryClient()
   const [showForm, setShowForm] = useState(false)
+  const [accountType, setAccountType] = useState<'bank' | 'upi'>('bank')
   const { data, isLoading } = useQuery({ queryKey: ['banks'], queryFn: fetchBanks })
+  const upiQuery = useQuery({ queryKey: ['upis'], queryFn: fetchUpis })
   const banks = (data || []) as BankItem[]
+  const upis = upiQuery.data || []
   const { register, handleSubmit, reset } = useForm({
     defaultValues: {
       accountHolderName: '',
       accountNumber: '',
       ifscCode: '',
       bankName: '',
+      isPrimary: true,
+    },
+  })
+  const upiForm = useForm({
+    defaultValues: {
+      accountHolderName: '',
+      upiId: '',
       isPrimary: true,
     },
   })
@@ -331,9 +345,29 @@ export function BanksPage() {
     onError: (e) => toast.error(getErrorMessage(e)),
   })
 
-  const primary = banks.find((b) => b.isPrimary)
+  const addUpiMutation = useMutation({
+    mutationFn: addUpi,
+    onSuccess: async () => {
+      toast.success('UPI ID added')
+      upiForm.reset()
+      setShowForm(false)
+      await qc.invalidateQueries({ queryKey: ['upis'] })
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  })
+  const delUpiMutation = useMutation({
+    mutationFn: deleteUpi,
+    onSuccess: async () => {
+      toast.success('UPI ID removed')
+      await qc.invalidateQueries({ queryKey: ['upis'] })
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  })
 
-  if (isLoading) {
+  const primary = banks.find((b) => b.isPrimary)
+  const primaryUpi = upis.find((u) => u.isPrimary)
+
+  if (isLoading || upiQuery.isLoading) {
     return (
       <div className="space-y-3 p-4">
         <Skeleton className="h-40 rounded-[18px]" />
@@ -358,7 +392,7 @@ export function BanksPage() {
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/65">
                 AlgoKing Payouts
               </p>
-              <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Bank Accounts</h1>
+              <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Payout Accounts</h1>
             </div>
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/12 ring-1 ring-white/20">
               <Landmark className="h-6 w-6 text-brand-gold" />
@@ -368,12 +402,12 @@ export function BanksPage() {
           <div className="mt-4 grid grid-cols-2 gap-2">
             <div className="rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
               <p className="text-[10px] text-white/70">Saved</p>
-              <p className="mt-0.5 text-xl font-bold">{banks.length}</p>
+              <p className="mt-0.5 text-xl font-bold">{banks.length + upis.length}</p>
             </div>
             <div className="rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
               <p className="text-[10px] text-white/70">Primary</p>
               <p className="mt-0.5 truncate text-sm font-bold leading-tight text-brand-gold">
-                {primary?.bankName || 'Not set'}
+                {primary?.bankName || primaryUpi?.upiId || 'Not set'}
               </p>
             </div>
           </div>
@@ -381,6 +415,101 @@ export function BanksPage() {
       </div>
 
       <div className="relative z-10 -mt-4 space-y-4 px-4">
+        <div className="ak-card flex gap-1.5 p-1.5">
+          {(
+            [
+              { key: 'bank', label: 'Bank Account' },
+              { key: 'upi', label: 'UPI ID' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => {
+                setAccountType(tab.key)
+                setShowForm(false)
+              }}
+              className={cn(
+                'flex-1 rounded-2xl px-3 py-2 text-xs font-semibold',
+                accountType === tab.key ? 'brand-gradient text-white' : 'text-brand-muted'
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {accountType === 'upi' ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between px-0.5">
+              <h2 className="text-sm font-bold text-brand-text">Saved UPI IDs</h2>
+              <button
+                onClick={() => setShowForm((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full bg-brand-primary/10 px-2.5 py-1 text-[11px] font-semibold text-brand-primary"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {showForm ? 'Close' : 'Add'}
+              </button>
+            </div>
+            {upis.length ? (
+              <div className="space-y-3">
+                {upis.map((u) => (
+                  <div key={u.id} className="ak-card flex items-center justify-between gap-3 p-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-primary/10 text-brand-primary">
+                        <Smartphone className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-brand-text">{u.upiId}</p>
+                        <p className="truncate text-xs text-brand-muted">
+                          {u.accountHolderName || 'UPI payout'}
+                          {u.isPrimary ? ' · Primary' : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => delUpiMutation.mutate(u.id)}
+                      disabled={delUpiMutation.isPending}
+                      className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-brand-danger hover:bg-brand-danger/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="No UPI IDs yet" description="Add a UPI ID to withdraw earnings." />
+            )}
+
+            {(showForm || upis.length === 0) && (
+              <div className="ak-card p-4">
+                <h2 className="mb-3 text-sm font-bold text-brand-text">Add UPI ID</h2>
+                <form
+                  className="space-y-3"
+                  onSubmit={upiForm.handleSubmit((v) =>
+                    addUpiMutation.mutate({
+                      upiId: v.upiId.trim(),
+                      accountHolderName: v.accountHolderName.trim() || undefined,
+                      isPrimary: v.isPrimary,
+                    })
+                  )}
+                >
+                  <Input label="Account Holder" placeholder="Name as per UPI" {...upiForm.register('accountHolderName')} />
+                  <Input label="UPI ID" placeholder="name@upi" {...upiForm.register('upiId', { required: true })} />
+                  <label className="flex items-center gap-2 rounded-2xl bg-brand-bg px-3 py-3 text-sm text-brand-text">
+                    <input type="checkbox" className="h-4 w-4 accent-brand-primary" {...upiForm.register('isPrimary')} />
+                    Set as primary UPI
+                  </label>
+                  <Button type="submit" className="w-full" size="lg" loading={addUpiMutation.isPending}>
+                    Save UPI ID
+                  </Button>
+                </form>
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
         {/* Accounts list */}
         <div>
           <div className="mb-2 flex items-center justify-between px-0.5">
@@ -536,11 +665,13 @@ export function BanksPage() {
             </span>
             <div>
               <p className="text-sm font-semibold text-brand-text">Withdraw Funds</p>
-              <p className="text-[11px] text-brand-muted">Send to your bank account</p>
+              <p className="text-[11px] text-brand-muted">Send to your bank or UPI</p>
             </div>
           </div>
           <span className="text-xs font-semibold text-brand-primary">Go →</span>
         </Link>
+        </>
+        )}
       </div>
     </div>
   )

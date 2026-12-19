@@ -165,7 +165,9 @@ router.get(
       ]),
     ]);
 
-    const totalBalance = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
+    const totalBalance = wallets
+      .filter((w) => w.walletType !== 'usdt')
+      .reduce((sum, w) => sum + Number(w.balance || 0), 0);
 
     return sendSuccess(res, {
       user: {
@@ -393,7 +395,7 @@ router.post(
   validate({
     body: z.object({
       userId: z.string().min(1),
-      walletType: z.enum(['main', 'income', 'referral']),
+      walletType: z.enum(['main', 'income', 'referral', 'usdt']),
       type: z.enum(['credit', 'debit']),
       amount: z.number().positive(),
       reason: z.string().min(5),
@@ -712,6 +714,78 @@ router.put(
     const method = await upsertMethod(param(req, 'id'), req.body);
     await audit(req.user!.id, 'payment_method.update', 'payment_method', param(req, 'id'), undefined, undefined, req.body, req.ip);
     return sendSuccess(res, { method }, 'Payment method updated');
+  })
+);
+
+router.get(
+  '/p2p/settings',
+  asyncHandler(async (_req, res) => {
+    const { getP2pConfig } = await import('../services/p2pService.js');
+    return sendSuccess(res, { config: await getP2pConfig() });
+  })
+);
+
+router.put(
+  '/p2p/settings',
+  requireRoles('super_admin', 'admin', 'finance_manager'),
+  validate({
+    body: z.object({
+      enabled: z.boolean().optional(),
+      buyPrice: z.number().positive().optional(),
+      sellPrice: z.number().positive().optional(),
+      minUsdt: z.number().nonnegative().optional(),
+      maxUsdt: z.number().positive().optional(),
+      feePercent: z.number().min(0).max(20).optional(),
+      merchantName: z.string().max(80).optional(),
+      upiId: z.string().max(100).optional(),
+      bankName: z.string().max(80).optional(),
+      accountHolder: z.string().max(80).optional(),
+      accountNumber: z.string().max(30).optional(),
+      ifsc: z.string().max(20).optional(),
+      buyInstructions: z.string().max(500).optional(),
+      sellInstructions: z.string().max(500).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { updateP2pConfig } = await import('../services/p2pService.js');
+    const config = await updateP2pConfig(req.body, req.user!.id);
+    await audit(req.user!.id, 'p2p.settings', 'p2p', undefined, undefined, undefined, req.body, req.ip);
+    return sendSuccess(res, { config }, 'P2P settings updated');
+  })
+);
+
+router.get(
+  '/p2p/orders',
+  asyncHandler(async (req, res) => {
+    const { adminListP2pOrders } = await import('../services/p2pService.js');
+    const { page, limit, skip } = getPagination(req);
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const side = typeof req.query.side === 'string' ? req.query.side : undefined;
+    const { items, total } = await adminListP2pOrders({ skip, limit, status, side });
+    return sendPaginated(res, items, { page, limit, total });
+  })
+);
+
+router.post(
+  '/p2p/orders/:id/approve',
+  requireRoles('super_admin', 'admin', 'finance_manager'),
+  asyncHandler(async (req, res) => {
+    const { adminApproveP2pOrder } = await import('../services/p2pService.js');
+    const order = await adminApproveP2pOrder(param(req, 'id'), req.user!.id);
+    await audit(req.user!.id, 'p2p.approve', 'p2p', param(req, 'id'), undefined, undefined, undefined, req.ip);
+    return sendSuccess(res, { order }, 'P2P order approved');
+  })
+);
+
+router.post(
+  '/p2p/orders/:id/reject',
+  requireRoles('super_admin', 'admin', 'finance_manager'),
+  validate({ body: z.object({ reason: z.string().min(3) }) }),
+  asyncHandler(async (req, res) => {
+    const { adminRejectP2pOrder } = await import('../services/p2pService.js');
+    const order = await adminRejectP2pOrder(param(req, 'id'), req.user!.id, req.body.reason);
+    await audit(req.user!.id, 'p2p.reject', 'p2p', param(req, 'id'), req.body.reason, undefined, undefined, req.ip);
+    return sendSuccess(res, { order }, 'P2P order rejected');
   })
 );
 

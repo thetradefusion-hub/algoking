@@ -5,7 +5,7 @@ import { ApiError } from '../utils/apiError.js';
 import { generateTransactionId } from '../utils/ids.js';
 
 export async function ensureUserWallets(userId: Types.ObjectId | string, session?: ClientSession) {
-  const types: WalletType[] = ['main', 'income', 'referral'];
+  const types: WalletType[] = ['main', 'income', 'referral', 'usdt'];
   const wallets = [];
   for (const walletType of types) {
     const existing = await Wallet.findOne({ userId, walletType }).session(session || null);
@@ -14,7 +14,16 @@ export async function ensureUserWallets(userId: Types.ObjectId | string, session
       continue;
     }
     const [created] = await Wallet.create(
-      [{ userId, walletType, balance: 0, totalCredited: 0, totalDebited: 0, currency: 'INR' }],
+      [
+        {
+          userId,
+          walletType,
+          balance: 0,
+          totalCredited: 0,
+          totalDebited: 0,
+          currency: walletType === 'usdt' ? 'USDT' : 'INR',
+        },
+      ],
       { session }
     );
     wallets.push(created!);

@@ -155,8 +155,8 @@ walletRouter.get(
 walletRouter.get(
   '/:walletType',
   asyncHandler(async (req, res) => {
-    const type = param(req, 'walletType') as 'main' | 'income' | 'referral';
-    if (!['main', 'income', 'referral'].includes(type)) throw ApiError.badRequest('Invalid wallet type');
+    const type = param(req, 'walletType') as 'main' | 'income' | 'referral' | 'usdt';
+    if (!['main', 'income', 'referral', 'usdt'].includes(type)) throw ApiError.badRequest('Invalid wallet type');
     const wallet = await walletService.getWalletByType(req.user!.id, type);
     return sendSuccess(res, { wallet });
   })
@@ -165,8 +165,8 @@ walletRouter.get(
 walletRouter.get(
   '/:walletType/transactions',
   asyncHandler(async (req, res) => {
-    const type = param(req, 'walletType') as 'main' | 'income' | 'referral';
-    if (!['main', 'income', 'referral'].includes(type)) throw ApiError.badRequest('Invalid wallet type');
+    const type = param(req, 'walletType') as 'main' | 'income' | 'referral' | 'usdt';
+    if (!['main', 'income', 'referral', 'usdt'].includes(type)) throw ApiError.badRequest('Invalid wallet type');
     const { page, limit, skip } = getPagination(req);
     const { items, total } = await walletService.getWalletTransactions(req.user!.id, type, { skip, limit });
     return sendPaginated(res, items, { page, limit, total });
@@ -250,6 +250,7 @@ withdrawalRouter.post(
       bankAccountId: z.string().min(1).optional(),
       destinationAddress: z.string().min(8).max(200).optional(),
       destinationUpi: z.string().min(3).max(100).optional(),
+      upiAccountId: z.string().min(1).optional(),
       idempotencyKey: z.string().min(8).max(100).optional(),
     }),
   }),
@@ -260,6 +261,7 @@ withdrawalRouter.post(
       bankAccountId: req.body.bankAccountId,
       destinationAddress: req.body.destinationAddress,
       destinationUpi: req.body.destinationUpi,
+      upiAccountId: req.body.upiAccountId,
       idempotencyKey: req.body.idempotencyKey,
     });
     return sendSuccess(res, result, 'Withdrawal requested', 201);
@@ -417,6 +419,43 @@ bankRouter.delete(
   })
 );
 
+export const upiRouter = Router();
+upiRouter.use(authenticate);
+
+upiRouter.post(
+  '/',
+  validate({
+    body: z.object({
+      upiId: z.string().min(5).max(100),
+      accountHolderName: z.string().min(2).max(80).optional(),
+      isPrimary: z.boolean().optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { addUpiAccount } = await import('../services/upiService.js');
+    const account = await addUpiAccount(req.user!.id, req.body);
+    return sendSuccess(res, { account }, 'UPI ID added', 201);
+  })
+);
+
+upiRouter.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const { listUpiAccounts } = await import('../services/upiService.js');
+    const accounts = await listUpiAccounts(req.user!.id);
+    return sendSuccess(res, { accounts });
+  })
+);
+
+upiRouter.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const { deleteUpiAccount } = await import('../services/upiService.js');
+    const result = await deleteUpiAccount(req.user!.id, param(req, 'id'));
+    return sendSuccess(res, result, 'UPI ID removed');
+  })
+);
+
 export const notificationRouter = Router();
 notificationRouter.use(authenticate);
 
@@ -494,6 +533,59 @@ supportRouter.post(
       userId: req.user!.id,
     });
     return sendSuccess(res, { message: msg }, 'Reply sent', 201);
+  })
+);
+
+export const p2pRouter = Router();
+p2pRouter.use(authenticate);
+
+p2pRouter.get(
+  '/config',
+  asyncHandler(async (req, res) => {
+    const { getP2pConfig } = await import('../services/p2pService.js');
+    const { getWalletByType } = await import('../services/walletService.js');
+    const config = await getP2pConfig();
+    const wallet = await getWalletByType(req.user!.id, 'usdt');
+    return sendSuccess(res, { config, usdtBalance: wallet.balance });
+  })
+);
+
+p2pRouter.get(
+  '/orders',
+  asyncHandler(async (req, res) => {
+    const { listUserP2pOrders } = await import('../services/p2pService.js');
+    const { page, limit, skip } = getPagination(req);
+    const { items, total } = await listUserP2pOrders(req.user!.id, { skip, limit });
+    return sendPaginated(res, items, { page, limit, total });
+  })
+);
+
+p2pRouter.post(
+  '/orders',
+  validate({
+    body: z.object({
+      side: z.enum(['buy', 'sell']),
+      usdtAmount: z.number().positive(),
+      paymentProof: z.string().min(4).max(200).optional(),
+      userNote: z.string().max(500).optional(),
+      bankAccountId: z.string().min(1).optional(),
+      upiAccountId: z.string().min(1).optional(),
+      idempotencyKey: z.string().min(8).max(100).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { createP2pOrder } = await import('../services/p2pService.js');
+    const order = await createP2pOrder(req.user!.id, req.body);
+    return sendSuccess(res, { order }, 'P2P order submitted', 201);
+  })
+);
+
+p2pRouter.post(
+  '/orders/:id/cancel',
+  asyncHandler(async (req, res) => {
+    const { cancelP2pOrder } = await import('../services/p2pService.js');
+    const order = await cancelP2pOrder(req.user!.id, param(req, 'id'));
+    return sendSuccess(res, { order }, 'P2P order cancelled');
   })
 );
 

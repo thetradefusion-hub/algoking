@@ -28,7 +28,7 @@ const walletTransactionSchema = new Schema<IWalletTransaction>(
     transactionId: { type: String, required: true, unique: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     walletId: { type: Schema.Types.ObjectId, ref: 'Wallet', required: true },
-    walletType: { type: String, enum: ['main', 'income', 'referral'], required: true },
+    walletType: { type: String, enum: ['main', 'income', 'referral', 'usdt'], required: true },
     type: { type: String, enum: ['credit', 'debit'], required: true },
     amount: { type: Number, required: true, min: 0 },
     balanceBefore: { type: Number, required: true },

@@ -10,6 +10,7 @@ const tones: Record<string, string> = {
   pending: 'bg-brand-warning/15 text-[#9a6510]',
   completed: 'bg-brand-primary/10 text-brand-primary',
   rejected: 'bg-brand-danger/10 text-brand-danger',
+  cancelled: 'bg-brand-bg text-brand-muted',
   blocked: 'bg-brand-danger/10 text-brand-danger',
   approved: 'bg-brand-success/10 text-brand-success',
   processing: 'bg-blue-50 text-blue-700',

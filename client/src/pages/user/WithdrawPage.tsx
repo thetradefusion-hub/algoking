@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/Badge'
 import { Skeleton } from '@/components/ui/Skeleton'
 import {
   fetchBanks,
+  fetchUpis,
   fetchPaymentMethods,
   fetchWallets,
   fetchWithdrawals,
@@ -50,11 +51,13 @@ export function WithdrawPage() {
   const [bankAccountId, setBankAccountId] = useState('')
   const [destinationAddress, setDestinationAddress] = useState('')
   const [destinationUpi, setDestinationUpi] = useState('')
+  const [upiAccountId, setUpiAccountId] = useState('')
   const qc = useQueryClient()
   const { usdtInrRate } = useCurrency()
 
   const wallets = useQuery({ queryKey: ['wallets'], queryFn: fetchWallets })
   const banks = useQuery({ queryKey: ['banks'], queryFn: fetchBanks })
+  const upis = useQuery({ queryKey: ['upis'], queryFn: fetchUpis })
   const methodsQuery = useQuery({
     queryKey: ['payment-methods', 'withdraw'],
     queryFn: () => fetchPaymentMethods('withdraw'),
@@ -80,11 +83,28 @@ export function WithdrawPage() {
   const payoutUsdt = inrToUsdt(net, usdtInrRate)
   const insufficient = amountNum > 0 && amountNum > balance
 
+  useEffect(() => {
+    if (!bankAccountId && banks.data?.length) {
+      const primary = banks.data.find((b: { isPrimary?: boolean }) => b.isPrimary) || banks.data[0]
+      if (primary?.id) setBankAccountId(primary.id)
+    }
+  }, [banks.data, bankAccountId])
+
+  useEffect(() => {
+    if (!upiAccountId && upis.data?.length) {
+      const primary = upis.data.find((u) => u.isPrimary) || upis.data[0]
+      if (primary?.id) {
+        setUpiAccountId(primary.id)
+        setDestinationUpi(primary.upiId)
+      }
+    }
+  }, [upis.data, upiAccountId])
+
   const canSubmit = (() => {
     if (!amount || !activeMethodId || insufficient) return false
     if (amountNum < minWithdrawal) return false
     if (selected?.code === 'bep20' || selected?.code === 'trc20') return !!destinationAddress.trim()
-    if (selected?.code === 'inr_upi') return !!destinationUpi.trim()
+    if (selected?.code === 'inr_upi') return !!upiAccountId || !!destinationUpi.trim()
     if (selected?.code === 'inr_bank') return !!bankAccountId
     return false
   })()
@@ -99,6 +119,7 @@ export function WithdrawPage() {
         destinationAddress:
           selected?.code === 'bep20' || selected?.code === 'trc20' ? destinationAddress : undefined,
         destinationUpi: selected?.code === 'inr_upi' ? destinationUpi : undefined,
+        upiAccountId: selected?.code === 'inr_upi' ? upiAccountId || undefined : undefined,
         idempotencyKey: idempotencyKey('withdraw'),
       }),
     onSuccess: async () => {
@@ -228,7 +249,11 @@ export function WithdrawPage() {
             )}
           </div>
 
-          {selected?.withdrawInstructions ? (
+          {selected?.code === 'inr_upi' ? (
+            <p className="rounded-2xl bg-brand-bg px-3 py-2 text-[11px] text-brand-muted">
+              Select your saved UPI ID. Admin will process after approval.
+            </p>
+          ) : selected?.withdrawInstructions ? (
             <p className="rounded-2xl bg-brand-bg px-3 py-2 text-[11px] text-brand-muted">
               {selected.withdrawInstructions}
             </p>
@@ -244,12 +269,32 @@ export function WithdrawPage() {
           )}
 
           {selected?.code === 'inr_upi' && (
-            <Input
-              label="Your UPI ID"
-              placeholder="name@upi"
-              value={destinationUpi}
-              onChange={(e) => setDestinationUpi(e.target.value)}
-            />
+            <label className="block space-y-1.5 text-sm">
+              <span className="font-semibold">Withdraw To UPI</span>
+              <select
+                className="h-12 w-full rounded-2xl border border-brand-primary/10 bg-white px-3"
+                value={upiAccountId}
+                onChange={(e) => {
+                  const id = e.target.value
+                  setUpiAccountId(id)
+                  const found = (upis.data || []).find((u) => u.id === id)
+                  setDestinationUpi(found?.upiId || '')
+                }}
+              >
+                <option value="">Select UPI ID</option>
+                {(upis.data || []).map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.upiId}
+                    {u.isPrimary ? ' (Primary)' : ''}
+                  </option>
+                ))}
+              </select>
+              {!upis.data?.length ? (
+                <Link to="/profile/banks" className="text-sm font-medium text-brand-primary">
+                  Add a UPI ID first →
+                </Link>
+              ) : null}
+            </label>
           )}
 
           {selected?.code === 'inr_bank' && (

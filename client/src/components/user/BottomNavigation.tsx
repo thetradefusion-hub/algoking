@@ -1,11 +1,11 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { CandlestickChart, Home, Layers3, UserRound, Users } from 'lucide-react'
+import { ArrowLeftRight, Home, Layers3, UserRound, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const items = [
   { to: '/dashboard', label: 'Home', icon: Home, match: (p: string) => p.startsWith('/dashboard') },
   { to: '/plans', label: 'Plans', icon: Layers3, match: (p: string) => p.startsWith('/plans') },
-  { to: '/markets', label: 'Market', icon: CandlestickChart, match: (p: string) => p.startsWith('/markets') },
+  { to: '/p2p', label: 'P2P', icon: ArrowLeftRight, match: (p: string) => p.startsWith('/p2p') },
   { to: '/team', label: 'Team', icon: Users, match: (p: string) => p.startsWith('/team') },
   { to: '/profile', label: 'Profile', icon: UserRound, match: (p: string) => p.startsWith('/profile') },
 ] as const

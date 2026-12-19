@@ -42,7 +42,7 @@ const DEFAULT_METHODS = [
     iconUrl: '/icons/upi.svg',
     upiId: 'algoking@upi',
     depositInstructions: 'Pay via UPI and submit UTR / Reference ID for admin verification.',
-    withdrawInstructions: 'Enter your UPI ID. Admin will process after approval.',
+    withdrawInstructions: 'Select your saved UPI ID. Admin will process after approval.',
     minDeposit: 100,
     maxDeposit: 200000,
     minWithdraw: 500,

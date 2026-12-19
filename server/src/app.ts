@@ -12,11 +12,13 @@ import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import userRoutes, {
   bankRouter,
+  upiRouter,
   kycRouter,
   notificationRouter,
   orderRouter,
   planRouter,
   paymentMethodRouter,
+  p2pRouter,
   publicContentRouter,
   rechargeRouter,
   referralRouter,
@@ -106,7 +108,9 @@ export function createApp() {
   api.use('/referrals', referralRouter);
   api.use('/kyc', kycRouter);
   api.use('/bank-accounts', bankRouter);
+  api.use('/upi-accounts', upiRouter);
   api.use('/payment-methods', paymentMethodRouter);
+  api.use('/p2p', p2pRouter);
   api.use('/notifications', notificationRouter);
   api.use('/support', supportRouter);
   api.use('/admin', adminRoutes);

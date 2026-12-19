@@ -1,8 +1,13 @@
 import mongoose from 'mongoose';
 import { WithdrawalRequest } from '../models/WithdrawalRequest.js';
 import { BankAccount } from '../models/BankAccount.js';
+import { PaymentMethod } from '../models/PaymentMethod.js';
+
+// Ensure populate('paymentMethodId') can resolve the schema on first admin list.
+void PaymentMethod;
 import { Notification } from '../models/Notification.js';
 import { ApiError } from '../utils/apiError.js';
+import { decryptSensitive } from '../utils/crypto.js';
 import { applyLedgerEntry, ensureUserWallets } from './walletService.js';
 import { getWalletLimits } from './settingsService.js';
 
@@ -18,6 +23,7 @@ export async function requestWithdrawal(
     paymentMethodId?: string;
     destinationAddress?: string;
     destinationUpi?: string;
+    upiAccountId?: string;
     idempotencyKey?: string;
   }
 ) {
@@ -61,6 +67,12 @@ export async function requestWithdrawal(
       if (!opts.destinationAddress?.trim()) throw ApiError.badRequest('Wallet address required');
     }
     if (method.code === 'inr_upi') {
+      if (opts.upiAccountId) {
+        const { UserUpi } = await import('../models/UserUpi.js');
+        const saved = await UserUpi.findOne({ _id: opts.upiAccountId, userId });
+        if (!saved) throw ApiError.badRequest('Saved UPI ID not found');
+        opts.destinationUpi = saved.upiId;
+      }
       if (!opts.destinationUpi?.trim()) throw ApiError.badRequest('UPI ID required');
     }
     if (method.code === 'inr_bank') {
@@ -72,6 +84,7 @@ export async function requestWithdrawal(
         accountHolderName: bank.accountHolderName,
         accountNumberLast4: bank.accountNumberLast4,
         ifscCode: bank.ifscCode,
+        accountNumberEncrypted: bank.accountNumberEncrypted,
       };
     }
   } else {
@@ -83,6 +96,7 @@ export async function requestWithdrawal(
       accountHolderName: bank.accountHolderName,
       accountNumberLast4: bank.accountNumberLast4,
       ifscCode: bank.ifscCode,
+      accountNumberEncrypted: bank.accountNumberEncrypted,
     };
   }
 
@@ -163,6 +177,84 @@ export async function requestWithdrawal(
   }
 }
 
+function tryDecryptAccount(payload?: unknown) {
+  if (typeof payload !== 'string' || !payload.includes(':')) return undefined;
+  try {
+    return decryptSensitive(payload);
+  } catch {
+    return undefined;
+  }
+}
+
+function stripEncryptedSnapshot(snapshot?: Record<string, unknown> | null) {
+  if (!snapshot || typeof snapshot !== 'object') return snapshot;
+  const { accountNumberEncrypted: _hidden, ...safe } = snapshot;
+  return safe;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  return value as Record<string, unknown>;
+}
+
+function enrichAdminWithdrawal(item: Record<string, unknown>) {
+  const snap = asRecord(item.destinationBankSnapshot) || {};
+  const bank = asRecord(item.bankAccountId);
+  const method = asRecord(item.paymentMethodId);
+  const user = asRecord(item.userId);
+
+  const accountNumber =
+    tryDecryptAccount(bank?.accountNumberEncrypted) || tryDecryptAccount(snap.accountNumberEncrypted);
+
+  const payoutDetails = {
+    methodCode: item.methodCode || method?.code || (item.destinationUpi ? 'inr_upi' : item.destinationAddress ? 'usdt' : 'inr_bank'),
+    methodName: method?.name,
+    network: item.network || method?.network,
+    currency: item.currency || method?.currency,
+    walletType: item.walletType,
+    amount: item.amount,
+    fee: item.fee,
+    netAmount: item.netAmount,
+    payoutUsdt: snap.payoutUsdt,
+    usdtInrRate: snap.usdtInrRate,
+    destinationAddress: item.destinationAddress,
+    destinationUpi: item.destinationUpi,
+    bankName: snap.bankName || bank?.bankName,
+    accountHolderName: snap.accountHolderName || bank?.accountHolderName,
+    accountNumber,
+    accountNumberLast4: snap.accountNumberLast4 || bank?.accountNumberLast4,
+    ifscCode: snap.ifscCode || bank?.ifscCode,
+    userName: user?.fullName,
+    userEmail: user?.email,
+    userMobile: user?.mobile,
+  };
+
+  const safeBank = bank
+    ? {
+        _id: bank._id,
+        accountHolderName: bank.accountHolderName,
+        accountNumberLast4: bank.accountNumberLast4,
+        ifscCode: bank.ifscCode,
+        bankName: bank.bankName,
+        accountNumber,
+      }
+    : item.bankAccountId;
+
+  return {
+    ...item,
+    bankAccountId: safeBank,
+    destinationBankSnapshot: {
+      ...stripEncryptedSnapshot(snap),
+      bankName: payoutDetails.bankName,
+      accountHolderName: payoutDetails.accountHolderName,
+      accountNumber,
+      accountNumberLast4: payoutDetails.accountNumberLast4,
+      ifscCode: payoutDetails.ifscCode,
+    },
+    payoutDetails,
+  };
+}
+
 export async function listUserWithdrawals(userId: string, opts: { skip: number; limit: number }) {
   const filter = { userId };
   const [items, total] = await Promise.all([
@@ -174,7 +266,15 @@ export async function listUserWithdrawals(userId: string, opts: { skip: number; 
       .lean(),
     WithdrawalRequest.countDocuments(filter),
   ]);
-  return { items, total };
+  return {
+    items: items.map((item) => ({
+      ...item,
+      destinationBankSnapshot: stripEncryptedSnapshot(
+        item.destinationBankSnapshot as Record<string, unknown> | undefined
+      ),
+    })),
+    total,
+  };
 }
 
 export async function adminListWithdrawals(opts: { skip: number; limit: number; status?: string }) {
@@ -182,8 +282,8 @@ export async function adminListWithdrawals(opts: { skip: number; limit: number; 
   if (opts.status) filter.status = opts.status;
   const [items, total] = await Promise.all([
     WithdrawalRequest.find(filter)
-      .populate('userId', 'fullName email mobile')
-      .populate('bankAccountId', 'accountHolderName accountNumberLast4 ifscCode bankName')
+      .populate('userId', 'fullName email mobile username')
+      .populate('bankAccountId', 'accountHolderName accountNumberEncrypted accountNumberLast4 ifscCode bankName')
       .populate('paymentMethodId', 'name code iconUrl network currency')
       .sort({ createdAt: -1 })
       .skip(opts.skip)
@@ -191,7 +291,10 @@ export async function adminListWithdrawals(opts: { skip: number; limit: number; 
       .lean(),
     WithdrawalRequest.countDocuments(filter),
   ]);
-  return { items, total };
+  return {
+    items: items.map((item) => enrichAdminWithdrawal(item as unknown as Record<string, unknown>)),
+    total,
+  };
 }
 
 export async function approveWithdrawal(id: string, adminId: string) {

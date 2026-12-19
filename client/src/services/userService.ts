@@ -115,6 +115,7 @@ export async function requestWithdrawal(payload: {
   bankAccountId?: string
   destinationAddress?: string
   destinationUpi?: string
+  upiAccountId?: string
   idempotencyKey: string
 }) {
   const { data } = await api.post('/withdrawals', payload)
@@ -161,6 +162,26 @@ export async function deleteBank(id: string) {
   return data.data
 }
 
+export async function fetchUpis() {
+  const { data } = await api.get('/upi-accounts')
+  return data.data.accounts as Array<{
+    id: string
+    upiId: string
+    accountHolderName?: string
+    isPrimary: boolean
+  }>
+}
+
+export async function addUpi(payload: { upiId: string; accountHolderName?: string; isPrimary?: boolean }) {
+  const { data } = await api.post('/upi-accounts', payload)
+  return data.data.account
+}
+
+export async function deleteUpi(id: string) {
+  const { data } = await api.delete(`/upi-accounts/${id}`)
+  return data.data
+}
+
 export async function fetchNotifications(page = 1) {
   const { data } = await api.get('/notifications', { params: { page } })
   return data
@@ -203,4 +224,49 @@ export async function replyTicket(id: string, message: string) {
 export async function fetchPublicSettings() {
   const { data } = await api.get('/settings/public')
   return data.data
+}
+
+export type P2pConfig = {
+  enabled: boolean
+  buyPrice: number
+  sellPrice: number
+  minUsdt: number
+  maxUsdt: number
+  feePercent: number
+  merchantName: string
+  upiId: string
+  bankName: string
+  accountHolder: string
+  accountNumber: string
+  ifsc: string
+  buyInstructions: string
+  sellInstructions: string
+}
+
+export async function fetchP2pConfig() {
+  const { data } = await api.get('/p2p/config')
+  return data.data as { config: P2pConfig; usdtBalance: number }
+}
+
+export async function fetchP2pOrders(page = 1) {
+  const { data } = await api.get('/p2p/orders', { params: { page } })
+  return data
+}
+
+export async function createP2pOrder(payload: {
+  side: 'buy' | 'sell'
+  usdtAmount: number
+  paymentProof?: string
+  userNote?: string
+  bankAccountId?: string
+  upiAccountId?: string
+  idempotencyKey?: string
+}) {
+  const { data } = await api.post('/p2p/orders', payload)
+  return data.data.order
+}
+
+export async function cancelP2pOrder(id: string) {
+  const { data } = await api.post(`/p2p/orders/${id}/cancel`)
+  return data.data.order
 }

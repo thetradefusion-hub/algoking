@@ -16,6 +16,12 @@ export function generateOrderId(): string {
   return `ORD-${ts}-${rand}`;
 }
 
+export function generateP2pOrderId(): string {
+  const ts = Date.now().toString(36).toUpperCase();
+  const rand = randomBytes(3).toString('hex').toUpperCase();
+  return `P2P-${ts}-${rand}`;
+}
+
 export function generateTransactionId(): string {
   const ts = Date.now().toString(36).toUpperCase();
   const rand = randomBytes(4).toString('hex').toUpperCase();
